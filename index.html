@@ -48,16 +48,66 @@
   canvas { display: block; border-radius: 12px; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; background: var(--sky); }
   canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .hint { flex: none; text-align: center; color: var(--muted); font-size: 12px; }
+
+  /* Mafia Repos splash + start menu: black stage, one red circle */
+  .ov { position: fixed; inset: 0; z-index: 20; box-sizing: border-box; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; text-align: center;
+    padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+    transition: opacity .5s, visibility 0s; }
+  .ov.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .5s, visibility 0s .5s; }
+  .splash { --d: min(72vw, 52vh, 340px); cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none; }
+  .disc { position: relative; width: var(--d); height: var(--d); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 28%, #ff2d2d, #c4000f 55%, #78000a);
+    box-shadow: 0 0 0 4px #000, 0 0 0 7px #e0101f, 0 0 64px 8px rgba(224, 16, 31, .45);
+    font: 400 calc(var(--d) * .23)/.98 var(--font-display); letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 3px 0 rgba(0, 0, 0, .4); }
+  .hole { position: absolute; left: 66%; top: 17%; width: 9%; height: 9%; border-radius: 50%; background: #000; box-shadow: 0 0 0 3px #5a0008, 0 0 0 7px rgba(0, 0, 0, .35); transform: scale(0); }
+  .splash.shot .hole { transform: scale(1); transition: transform .08s; }
+  .splash.shot .disc { animation: kick .45s ease-out; }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.go { animation: flash .4s ease-out; }
+  .tap { font: 400 16px/1 var(--font-display); letter-spacing: .14em; color: #e0101f; animation: blink 1.3s ease-in-out infinite; }
+  .splash.shot .tap { visibility: hidden; }
+  @keyframes kick { 0% { transform: scale(1.09) rotate(-2deg); } 100% { transform: none; } }
+  @keyframes flash { 0% { opacity: .9; } 100% { opacity: 0; } }
+  @keyframes blink { 50% { opacity: .25; } }
+  .menu h2 { margin: 0; font: 400 clamp(40px, 13vw, 58px)/1 var(--font-display); letter-spacing: .03em; }
+  .by { margin-top: -14px; color: #8a8a8a; font-size: 13px; }
+  .btns { display: flex; flex-direction: column; gap: 12px; width: min(280px, 100%); }
+  .btn { font: 400 22px/1 var(--font-display); letter-spacing: .05em; padding: 16px 20px; border-radius: 999px; border: 2px solid #e0101f; background: transparent; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .btn.main { background: #e0101f; box-shadow: 0 0 28px rgba(224, 16, 31, .45); }
+  .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .how { max-width: 300px; margin: 0; color: #b9b9b9; font-size: 14px; line-height: 1.5; }
+  .mbest { color: #8a8a8a; font-size: 13px; }
+  .mbest b { color: #fff; font-size: 17px; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .menu-btn { margin-left: 12px; font: 800 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--chalk); background: transparent; border: 1.5px solid var(--accent); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .menu-btn:focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .splash.shot .disc, .flash.go, .tap { animation: none; } .ov, .ov.off { transition: none; } }
 </style>
 
 <div class="bar">
   <h1>Header <span>Hero</span></h1>
-  <div class="best">Best<b id="best">0</b></div>
+  <div class="best">Best<b id="best">0</b><button class="menu-btn" id="menuBtn" type="button">Menu</button></div>
 </div>
 <div class="stage" id="stage">
   <canvas id="c" tabindex="0" aria-label="Header Hero game. Tap, click or press Space to flap."></canvas>
 </div>
 <div class="hint">Tap, click or press Space to flap. Squeeze between the goalkeepers.</div>
+
+<div class="ov splash" id="splash" role="button" tabindex="0" aria-label="Mafia Repos. Tap to start.">
+  <div class="disc"><span>Mafia</span><span>Repos</span><i class="hole"></i></div>
+  <div class="tap">Tap to start</div>
+  <div class="flash" id="flash"></div>
+</div>
+<div class="ov menu off" id="menu" role="dialog" aria-label="Main menu">
+  <h2>Header Hero</h2>
+  <div class="by">A Mafia Repos game</div>
+  <div class="btns">
+    <button class="btn main" id="play" type="button">Play</button>
+    <button class="btn" id="how" type="button" aria-expanded="false">How to play</button>
+  </div>
+  <p class="how" id="howText" hidden>Tap, click or press Space to flap. Squeeze between the goalkeepers. Every pair you pass is a point.</p>
+  <div class="mbest">Best<b id="mbest">0</b></div>
+</div>
 
 <script>
 (function () {
@@ -355,6 +405,93 @@
     }
   }
 
+  // ---- Mafia Repos intro: splash, gunshot, start menu
+  var locked = true;               // blocks flapping while splash/menu is up
+  var splash = document.getElementById('splash'), menu = document.getElementById('menu');
+  var flashEl = document.getElementById('flash');
+  var playBtn = document.getElementById('play'), howBtn = document.getElementById('how'), howText = document.getElementById('howText');
+  var actx = null, shotDone = false, menuTimer = 0;
+
+  function gunshot() {
+    var ac = actx; if (!ac) return;
+    var t0 = ac.currentTime + 0.02;
+    var master = ac.createGain(); master.gain.value = 0.9;
+    var comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);
+    var echo = ac.createDelay(); echo.delayTime.value = 0.14;
+    var fb = ac.createGain(); fb.gain.value = 0.28;
+    echo.connect(fb); fb.connect(echo);
+    master.connect(comp); master.connect(echo); echo.connect(comp);
+    // sharp crack: decaying noise through a closing low-pass
+    var n = Math.floor(ac.sampleRate * 0.7);
+    var buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4);
+    var src = ac.createBufferSource(); src.buffer = buf;
+    var lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(10000, t0); lp.frequency.exponentialRampToValueAtTime(500, t0 + 0.4);
+    var ng = ac.createGain(); ng.gain.setValueAtTime(1, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6);
+    src.connect(lp); lp.connect(ng); ng.connect(master); src.start(t0);
+    // low body thump
+    var o = ac.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(170, t0); o.frequency.exponentialRampToValueAtTime(38, t0 + 0.28);
+    var og = ac.createGain(); og.gain.setValueAtTime(0.9, t0); og.gain.exponentialRampToValueAtTime(0.001, t0 + 0.32);
+    o.connect(og); og.connect(master); o.start(t0); o.stop(t0 + 0.4);
+  }
+
+  function fire() {
+    if (shotDone) return;
+    shotDone = true;
+    try {
+      var go = function () { try { gunshot(); } catch (e) {} };
+      if (actx && actx.state === 'suspended') actx.resume().then(go, go); else go();
+    } catch (e) {}
+    splash.classList.add('shot');
+    flashEl.classList.add('go');
+    menuTimer = setTimeout(openMenu, 2200);
+  }
+
+  function openMenu() {
+    clearTimeout(menuTimer);
+    document.getElementById('mbest').textContent = best;
+    splash.classList.add('off');
+    menu.classList.remove('off');
+    locked = true;
+    try { playBtn.focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function advance() {
+    if (!shotDone) fire();
+    else if (!splash.classList.contains('off')) openMenu();
+  }
+
+  splash.addEventListener('click', function () { advance(); });
+  splash.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); advance(); }
+  });
+
+  playBtn.addEventListener('click', function () {
+    menu.classList.add('off');
+    howText.hidden = true; howBtn.setAttribute('aria-expanded', 'false');
+    locked = false;
+    try { cv.focus({ preventScroll: true }); } catch (e) {}
+  });
+  howBtn.addEventListener('click', function () {
+    howText.hidden = !howText.hidden;
+    howBtn.setAttribute('aria-expanded', String(!howText.hidden));
+  });
+  document.getElementById('menuBtn').addEventListener('click', function () {
+    this.blur(); reset(); state = 'ready';
+    splash.classList.add('off'); shotDone = true;
+    openMenu();
+  });
+
+  // Try to fire the shot straight away; if the browser blocks audio until a tap, wait for the first tap.
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) { actx = new AC(); if (actx.state === 'running') fire(); }
+  } catch (e) {}
+  try { splash.focus({ preventScroll: true }); } catch (e) {}
+
   // ---- loop + input
   var last = performance.now();
   function frame(now) {
@@ -366,7 +503,7 @@
 
   stage.addEventListener('pointerdown', function (e) { e.preventDefault(); flap(); try { cv.focus({ preventScroll: true }); } catch (x) {} });
   window.addEventListener('keydown', function (e) {
-    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) flap(); }
+    if (!locked && (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW')) { e.preventDefault(); if (!e.repeat) flap(); }
   });
 })();
 </script>
