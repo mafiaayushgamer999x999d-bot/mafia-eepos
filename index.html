@@ -149,7 +149,7 @@
   try { best = parseInt(localStorage.getItem('header-hero-best') || '0', 10) || 0; } catch (e) {}
   bestEl.textContent = best;
 
-  var state = 'ready';
+  var state = 'ready', wind = 0, windPhase = 0, cloudPh = 0;
   var bird, pipes, score, speed, groundX, particles, shake, t = 0, overAt = 0, newBest = false, flapT = 0;
 
   function reset() {
@@ -207,6 +207,9 @@
 
   function update(dt) {
     if (flapT > 0) flapT -= dt;
+    var amp = state === 'play' ? Math.min(1, 0.4 + score * 0.08) : 0.5;
+    wind = (Math.sin(t * 0.45) * 0.6 + Math.sin(t * 1.15 + 1.7) * 0.4) * amp;
+    if (!reduceMotion) { windPhase += wind * 160 * dt; cloudPh += (1 + wind * 0.8) * dt; }
     if (state === 'ready') {
       bird.y = 250 + Math.sin(t * 4) * 8;
       bird.rot = Math.sin(t * 4) * 0.05;
@@ -215,6 +218,8 @@
     }
     if (state === 'play') {
       speed = 150 + Math.min(score * 3, 60);
+      bird.vy += wind * 260 * dt;   // gusts: right pushes the ball down, left lifts it
+      bird.x = 96 + wind * 12;
       bird.vy += 1500 * dt;
       bird.y += bird.vy * dt;
       bird.rot = clamp(bird.vy / 600, -0.5, 1.2);
@@ -255,114 +260,192 @@
   }
 
   function drawBackground() {
-    var g = ctx.createLinearGradient(0, 0, 0, H - GROUND);
-    g.addColorStop(0, C.night); g.addColorStop(1, C.sky);
+    var hz = H - GROUND, tt = reduceMotion ? 0 : t;
+    var g = ctx.createLinearGradient(0, 0, 0, hz);
+    g.addColorStop(0, '#0e2340'); g.addColorStop(0.55, '#2d5d8c'); g.addColorStop(0.86, '#d98a62'); g.addColorStop(1, '#f4b67e');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // floodlight glows
-    [60, 300].forEach(function (lx) {
-      var rg = ctx.createRadialGradient(lx, 20, 4, lx, 20, 190);
-      rg.addColorStop(0, 'rgba(255,248,214,0.55)'); rg.addColorStop(1, 'rgba(255,248,214,0)');
-      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, 260);
-      ctx.fillStyle = C.chalk;
-      for (var i = 0; i < 3; i++) for (var j = 0; j < 2; j++) { circ(lx - 8 + i * 8, 14 + j * 8, 2.6); ctx.fill(); }
-    });
-    // stand with crowd
-    var standTop = H - GROUND - 96;
-    ctx.fillStyle = '#10243b'; ctx.fillRect(0, standTop, W, 96);
-    var off = (t * 12) % 400;
-    for (var i = 0; i < crowd.length; i++) {
-      var c = crowd[i];
-      var x = ((c.x - off * 0.3) % 400 + 400) % 400;
-      if (x > W + 4) continue;
-      var bob = reduceMotion ? 0 : Math.sin(t * 5 + c.x) * 1.2;
-      ctx.fillStyle = c.c; circ(x, standTop + 10 + c.y + bob, c.r); ctx.fill();
+    // drifting clouds
+    for (var ci = 0; ci < 4; ci++) {
+      var cx = ((ci * 130 - (reduceMotion ? 0 : cloudPh) * (5 + ci * 2)) % 520 + 520) % 520 - 80, cy = 90 + ci * 62;
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.1 + ci * 0.03) + ')';
+      for (var k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(cx + k * 22, cy + (k % 2) * 5, 34 - k * 3, 11, 0, 0, Math.PI * 2); ctx.fill(); }
     }
-    ctx.fillStyle = 'rgba(13,26,43,0.55)'; ctx.fillRect(0, standTop, W, 96);
+    // floodlight pylons
+    [58, 302].forEach(function (lx) {
+      var rg = ctx.createRadialGradient(lx, 150, 4, lx, 150, 170);
+      rg.addColorStop(0, 'rgba(255,244,205,0.5)'); rg.addColorStop(1, 'rgba(255,244,205,0)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, 330);
+      ctx.strokeStyle = '#0c1a2c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, hz - 96); ctx.lineTo(lx, 156); ctx.stroke();
+      ctx.fillStyle = '#0c1a2c'; ctx.fillRect(lx - 17, 140, 34, 18);
+      var fw = 4 + wind * 20 + (reduceMotion ? 0 : Math.sin(t * 9 + lx) * 2);
+      ctx.strokeStyle = '#0c1a2c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(lx + 12, 140); ctx.lineTo(lx + 12, 108); ctx.stroke();
+      ctx.fillStyle = '#e0101f'; ctx.beginPath(); ctx.moveTo(lx + 12, 109); ctx.lineTo(lx + 12 + fw, 115); ctx.lineTo(lx + 12, 122); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff6d6';
+      for (var i = 0; i < 4; i++) for (var j = 0; j < 2; j++) { circ(lx - 12 + i * 8, 145 + j * 8, 2.6); ctx.fill(); }
+    });
+    // stand with a crowd of fans and the odd camera flash
+    var st = hz - 96;
+    var sg = ctx.createLinearGradient(0, st, 0, hz); sg.addColorStop(0, '#16283f'); sg.addColorStop(1, '#0c1726');
+    ctx.fillStyle = sg; ctx.fillRect(0, st, W, 96);
+    ctx.fillStyle = '#0a1422'; ctx.fillRect(0, st - 8, W, 8);
+    for (var n = 0; n < crowd.length; n++) {
+      var c = crowd[n];
+      var x = ((c.x - tt * 4) % 400 + 400) % 400; if (x > W + 4) continue;
+      var y = st + 12 + c.y * 1.05 + (reduceMotion ? 0 : Math.sin(t * 5 + c.x) * 1.1);
+      ctx.globalAlpha = 0.8; ctx.fillStyle = c.c;
+      ctx.fillRect(x - c.r, y, c.r * 2, 9); circ(x, y - 2, c.r); ctx.fill();
+      ctx.globalAlpha = 1;
+      if (!reduceMotion && Math.sin(t * 9 + c.x * 13) > 0.992) { ctx.fillStyle = '#fff'; circ(x + 2, y - 3, 2.2); ctx.fill(); }
+    }
+    ctx.fillStyle = 'rgba(10,20,34,0.45)'; ctx.fillRect(0, st, W, 96);
+    // advertising boards
+    var hy = hz - 16;
+    ctx.fillStyle = '#7d0a14'; ctx.fillRect(0, hy, W, 14);
+    ctx.fillStyle = '#e0101f'; ctx.fillRect(0, hy, W, 2);
+    ctx.font = '9px ' + C.display; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    for (var h = -1; h < W / 80 + 1; h++) {
+      var hx = h * 80 - groundX;
+      ctx.fillStyle = '#0c0c0c'; ctx.fillRect(hx + 78, hy, 2, 14);
+      ctx.fillStyle = '#fff'; ctx.fillText('MAFIA REPOS', hx + 39, hy + 11);
+    }
   }
 
   function drawGround() {
     var y = H - GROUND;
     for (var i = -2; i < W / 40 + 2; i++) {
-      ctx.fillStyle = (i & 1) ? C.grassDeep : C.grass;
-      ctx.fillRect(i * 40 - groundX, y, 40, GROUND);
+      ctx.fillStyle = (i & 1) ? C.grassDeep : C.grass; ctx.fillRect(i * 40 - groundX, y, 40, GROUND);
+    }
+    var sh = ctx.createLinearGradient(0, y, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0.28)'); sh.addColorStop(1, 'rgba(255,255,255,0.06)');
+    ctx.fillStyle = sh; ctx.fillRect(0, y, W, GROUND);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    var offs = [7, 31, 58];
+    for (var r = 0; r < 3; r++) for (var k = -1; k < W / 80 + 1; k++) for (var o = 0; o < 3; o++) {
+      ctx.fillRect(k * 80 + offs[(o + r) % 3] - groundX, y + 12 + r * 18 + o * 3, 1.5, 5);
     }
     ctx.fillStyle = C.chalk; ctx.fillRect(0, y, W, 4);
     ctx.fillStyle = C.ink; ctx.fillRect(0, y - 2, W, 2);
   }
 
-  function drawKeeper(cx, len, t0) {
-    // upright keeper: head at y=0, stretched jersey running down len px
-    var bw = 54, hx = cx - bw / 2;
-    // body
-    ctx.fillStyle = C.kit; ink();
-    rr(hx, 30, bw, len, 14); ctx.fill(); ctx.stroke();
-    // stripes
-    ctx.save(); rr(hx, 30, bw, len, 14); ctx.clip();
-    ctx.fillStyle = C.kitDeep;
-    for (var y = 96; y < len + 30; y += 36) ctx.fillRect(hx, y, bw, 10);
-    ctx.restore();
-    // collar + number
-    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(cx - 10, 30); ctx.lineTo(cx, 44); ctx.lineTo(cx + 10, 30); ctx.closePath(); ctx.fill();
-    ctx.font = '26px ' + C.display; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = C.ink; ctx.fillText('1', cx, 76);
-    // gloves
-    var bob = reduceMotion ? 0 : Math.sin(t0 * 6 + cx * 0.04) * 3;
+  // Goalkeeper in a ready stance: head at the gap edge (y=0), boots at y=len.
+  function drawKeeper(cx, len, t0, grounded, bx, by) {
+    var sh = 38, R = Math.max(len - sh, 70);
+    var torso = clamp(R * 0.4, 44, 112), shorts = clamp(R * 0.17, 16, 54);
+    var yW = sh + torso, yH = yW + shorts, yF = sh + R;
+    var dxb = bx - cx, sb = dxb < 0 ? -1 : 1;
+    var k = clamp(1 - Math.abs(dxb) / 160, 0, 1); k = k * k * (3 - 2 * k);   // 0 = ball far away, 1 = ball right beside the keeper
+    var yb = clamp(by, 14, 90);
+    var sway = (reduceMotion ? 0 : Math.sin(t0 * 5 + cx * 0.05) * 3) * (1 - k);
+    ctx.save(); ctx.translate(cx, yF); ctx.transform(1, 0, -(14 * k * sb) / yF, 1, 0, 0); ctx.translate(-cx, -yF);   // lean toward the ball
+    if (grounded) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(cx, yF + 1, 34, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+    // legs: black socks with a kit-coloured band, boots turned outward
     [-1, 1].forEach(function (s) {
-      var gx = cx + s * (bw / 2 + 2), gy = 62 + bob * s;
-      ctx.fillStyle = C.chalk; circ(gx, gy, 11); ctx.fill(); ink(); ctx.stroke();
-      ctx.fillStyle = C.accent; rr(gx - 9, gy + 7, 18, 6, 3); ctx.fill(); ctx.stroke();
+      var hx = cx + s * 13, fx = cx + s * 19;
+      ctx.fillStyle = C.ink; ink();
+      ctx.beginPath(); ctx.moveTo(hx - 9, yH - 4); ctx.lineTo(hx + 9, yH - 4); ctx.lineTo(fx + 7, yF - 8); ctx.lineTo(fx - 7, yF - 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = C.kit; ctx.fillRect(hx + (fx - hx) * 0.42 - 8, yH + (yF - yH) * 0.42, 16, 6);
+      ctx.fillStyle = '#1b1b1b'; ctx.beginPath(); ctx.ellipse(fx + s * 5, yF - 4, 14, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ink(); ctx.stroke();
+      ctx.fillStyle = C.chalk; ctx.fillRect(fx + s * 5 - 12, yF + 1, 24, 2);
     });
-    // head
-    ctx.fillStyle = C.skinKeeper; circ(cx, 16, 19); ctx.fill(); ink(); ctx.stroke();
-    // cap
-    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(cx, 13, 19.5, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
-    rr(cx - 28, 11, 22, 5, 2.5); ctx.fill();
-    // eyes (look toward the player, left)
-    ctx.fillStyle = C.chalk; circ(cx - 7, 18, 5); ctx.fill(); circ(cx + 5, 18, 5); ctx.fill();
-    ctx.fillStyle = C.ink; circ(cx - 9, 19, 2.3); ctx.fill(); circ(cx + 3, 19, 2.3); ctx.fill();
-    // brows + open mouth
-    ctx.beginPath(); ctx.moveTo(cx - 13, 10); ctx.lineTo(cx - 3, 13); ctx.moveTo(cx + 11, 10); ctx.lineTo(cx + 1, 13); ink(); ctx.stroke();
-    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.ellipse(cx - 2, 28, 4, 3, 0, 0, Math.PI * 2); ctx.fill();
+    // shorts
+    ctx.fillStyle = C.ink; ink();
+    ctx.beginPath(); ctx.moveTo(cx - 23, yW - 2); ctx.lineTo(cx + 23, yW - 2); ctx.lineTo(cx + 29, yH); ctx.lineTo(cx + 2, yH + 3); ctx.lineTo(cx, yH - 4); ctx.lineTo(cx - 2, yH + 3); ctx.lineTo(cx - 29, yH); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(cx - 23, yW + 2, 46, 3);
+    // arms: long sleeves, bent elbows, gloves
+    [-1, 1].forEach(function (s) {
+      var sx0 = cx + s * 22, sy0 = sh + 8, isNear = s === sb;
+      var rx = cx + s * 31, ry = sh + 54 - sway * s;
+      var gx = isNear ? clamp(bx, cx - 48, cx + 48) : cx + s * 30, gy = isNear ? yb : 18;
+      var dx = rx + (gx - rx) * k - sx0, dy = ry + (gy - ry) * k - sy0, d = Math.max(Math.hypot(dx, dy), 1), L = 26;
+      if (d > 51) { dx *= 51 / d; dy *= 51 / d; d = 51; }
+      var hx = sx0 + dx, hy = sy0 + dy, hh = Math.sqrt(Math.max(L * L - d * d / 4, 0)), nx = -dy / d, ny = dx / d;
+      if (nx * s + ny * 0.8 < 0) { nx = -nx; ny = -ny; }
+      var ex = sx0 + dx / 2 + nx * hh, ey = sy0 + dy / 2 + ny * hh;
+      var ux = hx - ex, uy = hy - ey, ul = Math.max(Math.hypot(ux, uy), 1); ux /= ul; uy /= ul;
+      ctx.beginPath(); ctx.moveTo(cx + s * 22, sh + 8); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 16; ctx.stroke();
+      ctx.strokeStyle = C.kit; ctx.lineWidth = 11.5; ctx.stroke();
+      ctx.fillStyle = C.accent; circ(hx + ux * 2, hy + uy * 2, 7); ctx.fill();
+      ctx.fillStyle = C.chalk; circ(hx + ux * 9, hy + uy * 9, 8.5 + k * 2); ctx.fill(); ink(); ctx.stroke();
+    });
+    // jersey
+    ctx.fillStyle = C.kit; ink();
+    ctx.beginPath(); ctx.moveTo(cx - 24, sh + 4); ctx.quadraticCurveTo(cx, sh - 6, cx + 24, sh + 4); ctx.lineTo(cx + 22, yW); ctx.lineTo(cx - 22, yW); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = 'rgba(15,24,38,0.16)'; ctx.fillRect(cx + 6, sh - 8, 30, torso + 12);
+    ctx.fillStyle = C.kitDeep; for (var y = sh + 52; y < yW - 6; y += 30) ctx.fillRect(cx - 30, y, 60, 7);
+    ctx.restore();
+    ctx.fillStyle = C.ink; ctx.beginPath(); ctx.moveTo(cx - 9, sh); ctx.lineTo(cx, sh + 11); ctx.lineTo(cx + 9, sh); ctx.closePath(); ctx.fill();
+    ctx.font = '24px ' + C.display; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = C.ink; ctx.fillText('1', cx, sh + 36);
+    // neck + head, eyes on the ball
+    ctx.fillStyle = C.skinKeeper; ctx.fillRect(cx - 6, 26, 12, 16);
+    circ(cx + 14, 20, 3.5); ctx.fill(); circ(cx, 18, 17); ctx.fill(); ink(); ctx.stroke();
+    ctx.fillStyle = C.hair; ctx.beginPath(); ctx.arc(cx, 16, 17.6, Math.PI * 1.02, Math.PI * 1.98); ctx.quadraticCurveTo(cx + 2, 3, cx - 9, 8); ctx.closePath(); ctx.fill(); ink(); ctx.stroke();
+    ctx.fillStyle = C.chalk; circ(cx - 8, 20, 4); ctx.fill(); circ(cx + 2, 20, 4); ctx.fill();
+    ctx.fillStyle = C.ink; circ(cx - 8 + sb * 1.9, 20.5, 2); ctx.fill(); circ(cx + 2 + sb * 1.9, 20.5, 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 13, 13.5); ctx.lineTo(cx - 5, 15.5); ctx.moveTo(cx - 2, 15.5); ctx.lineTo(cx + 6, 13.5); ctx.moveTo(cx - 8, 29); ctx.lineTo(cx - 1, 28.5); ink(); ctx.stroke();
+    ctx.restore();
   }
 
   function drawPipes() {
     for (var i = 0; i < pipes.length; i++) {
       var p = pipes[i];
-      // bottom keeper
       ctx.save(); ctx.translate(0, p.top + p.gap);
-      drawKeeper(p.x, H - GROUND - (p.top + p.gap) + 40, t + i);
+      drawKeeper(p.x, H - GROUND - (p.top + p.gap) + 16, t + i, true, bird.x, bird.y - (p.top + p.gap));
       ctx.restore();
-      // top keeper, upside down
       ctx.save(); ctx.translate(0, p.top); ctx.scale(1, -1);
-      drawKeeper(p.x, p.top + 50, t + i);
+      drawKeeper(p.x, p.top + 22, t + i + 2, false, bird.x, p.top - bird.y);
       ctx.restore();
     }
   }
 
-  function drawHead(x, y, rot) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    // wing
-    var wa = flapT > 0 ? Math.sin(t * 40) * 0.7 : 0.2;
-    ctx.save(); ctx.translate(-14, 6); ctx.rotate(-0.5 + wa);
-    ctx.fillStyle = C.chalk; ink(); ctx.beginPath(); ctx.ellipse(-8, 0, 13, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  function pent(r, a0) {
+    ctx.beginPath();
+    for (var k = 0; k < 5; k++) { var a = a0 + k * Math.PI * 0.4, px = Math.cos(a) * r, py = Math.sin(a) * r; if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+    ctx.closePath();
+  }
+
+  function drawBall(x, y, rot) {
+    var spin = state === 'play' ? t * 5 : state === 'over' ? overAt * 5 : Math.sin(t * 2) * 0.4;
+    var sc = 1 + Math.max(flapT, 0) * 0.3;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
+    var g = ctx.createRadialGradient(-6, -7, 3, 0, 0, 20); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#c9d2da');
+    ctx.fillStyle = g; circ(0, 0, 19); ctx.fill();
+    ctx.save(); circ(0, 0, 19); ctx.clip(); ctx.rotate(spin);
+    ctx.fillStyle = C.ink; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    pent(7.5, -Math.PI / 2); ctx.fill();
+    for (var k = 0; k < 5; k++) {
+      var a = -Math.PI / 2 + k * Math.PI * 0.4, ca = Math.cos(a), sa = Math.sin(a);
+      ctx.beginPath(); ctx.moveTo(ca * 7.5, sa * 7.5); ctx.lineTo(ca * 12, sa * 12); ctx.stroke();
+      ctx.save(); ctx.translate(ca * 19, sa * 19); pent(7, a + Math.PI); ctx.fill(); ctx.restore();
+    }
     ctx.restore();
-    // ear + head
-    ctx.fillStyle = C.skin; circ(-17, 4, 4.5); ctx.fill(); ink(); ctx.stroke();
-    circ(0, 0, 19); ctx.fill(); ctx.stroke();
-    // headband
-    ctx.save(); circ(0, 0, 18.5); ctx.clip();
-    ctx.fillStyle = C.accent; ctx.fillRect(-20, -9, 40, 6);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-7, -8, 5, 3, -0.7, 0, Math.PI * 2); ctx.fill();
+    circ(0, 0, 19); ink(); ctx.stroke();
     ctx.restore();
-    // hair spikes
-    ctx.fillStyle = C.hair; ctx.beginPath();
-    ctx.moveTo(-17, -9); ctx.lineTo(-17, -19); ctx.lineTo(-10, -14); ctx.lineTo(-6, -26);
-    ctx.lineTo(0, -17); ctx.lineTo(7, -26); ctx.lineTo(10, -15); ctx.lineTo(17, -20); ctx.lineTo(17, -9);
-    ctx.closePath(); ctx.fill(); ink(); ctx.stroke();
-    // eyes
-    ctx.fillStyle = C.chalk; circ(3, 1, 5.2); ctx.fill(); circ(13, 1, 5.2); ctx.fill();
-    ctx.fillStyle = C.ink; circ(5, 1.5, 2.4); ctx.fill(); circ(15, 1.5, 2.4); ctx.fill();
-    // grin
-    ctx.beginPath(); ctx.arc(8, 6, 7.5, 0.15 * Math.PI, 0.85 * Math.PI); ink(); ctx.stroke();
+  }
+
+  function drawWind() {
+    var a = Math.abs(wind), sg = wind < 0 ? -1 : 1;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (a > 0.08) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
+      for (var i = 0; i < 12; i++) {
+        var x = (((i * 97) % 440) + windPhase * (0.7 + (i % 4) * 0.35)) % 440; if (x < 0) x += 440; x -= 40;
+        var y = 40 + ((i * 53) % 420), len = 14 + a * 34 + (i % 3) * 8;
+        ctx.globalAlpha = 0.12 + a * 0.3;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len * 0.5 * sg, y - 3, x + len * sg, y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (state !== 'over') {
+      text('Wind', 20, 34, 15, C.chalk, 'left');
+      var ax = 50 + wind * 30;
+      if (a > 0.05) [[C.ink, 6], [C.chalk, 3]].forEach(function (o) {
+        ctx.strokeStyle = o[0]; ctx.lineWidth = o[1]; ctx.beginPath();
+        ctx.moveTo(50, 52); ctx.lineTo(ax, 52); ctx.moveTo(ax, 52); ctx.lineTo(ax - sg * 7, 47); ctx.moveTo(ax, 52); ctx.lineTo(ax - sg * 7, 57); ctx.stroke();
+      });
+    }
     ctx.restore();
   }
 
@@ -378,9 +461,10 @@
     ctx.save();
     if (shake > 0) ctx.translate(rand(-4, 4), rand(-4, 4));
     drawBackground();
-    drawPipes();
     drawGround();
-    drawHead(bird.x, bird.y, bird.rot);
+    drawPipes();
+    drawBall(bird.x, bird.y, bird.rot + wind * 0.12);
+    drawWind();
     for (var i = 0; i < particles.length; i++) {
       var q = particles[i];
       ctx.globalAlpha = clamp(q.life * 2, 0, 1); ctx.fillStyle = q.c; ctx.fillRect(q.x, q.y, q.s, q.s);
